@@ -29,8 +29,22 @@ const STATUS_LABELS = {
 
 function showMessage(message, isError = false) {
     const element = $("globalMessage");
+    if (!element) return;
     element.textContent = message;
     element.style.color = isError ? "#ef858c" : "#83b895";
+}
+
+function showModalMessage(message, isError = true) {
+    const element = $("modalMessage");
+    if (!element) {
+        showMessage(message, isError);
+        return;
+    }
+
+    element.textContent = message || "";
+    element.hidden = !message;
+    element.classList.toggle("error", isError);
+    element.classList.toggle("success", !isError);
 }
 
 function setConnectionStatus(message, isError = false) {
@@ -511,6 +525,7 @@ function updateSelectionSummary() {
 
 async function openAccountEditor(account) {
     selectedAccount = account;
+    showModalMessage("", false);
 
     $("accountUserId").value = account.user_id;
     $("modalTitle").textContent = account.status === "pending"
@@ -636,6 +651,8 @@ async function saveAccount(event) {
     if (!selectedAccount) return;
 
     const saveButton = $("saveButton");
+    let saveStep = "la vérification de la session";
+    showModalMessage("", false);
     saveButton.disabled = true;
     saveButton.textContent = "ENREGISTREMENT...";
 
@@ -643,6 +660,8 @@ async function saveAccount(event) {
         const sessionValid = await validateSession();
 
         if (!sessionValid) return;
+
+        saveStep = "la validation des informations du compte";
 
         const userId = $("accountUserId").value;
         const rpName = $("accountRpName").value.trim();
@@ -698,12 +717,14 @@ async function saveAccount(event) {
          * dédiée. Cette opération ne modifie ni les accès,
          * ni le statut, ni les affectations du membre.
          */
+        saveStep = "l'enregistrement du nom RP (admin_set_rp_member_name)";
         await saveRpName(userId, rpName);
 
         /*
          * Conservation de la fonction historique pour
          * le statut, le grade et les affectations.
          */
+        saveStep = "l'enregistrement du statut et des rattachements historiques (admin_save_rp_member)";
         const { error } = await db.rpc("admin_save_rp_member", {
             p_user_id: userId,
             p_status: status,
@@ -714,6 +735,7 @@ async function saveAccount(event) {
 
         if (error) throw error;
 
+        saveStep = "l'enregistrement des affectations principales et secondaires (admin_save_member_department_assignments)";
         const { error: assignmentSaveError } = await db.rpc("admin_save_member_department_assignments", {
             p_user_id: userId,
             p_primary_department_code: primaryDepartment,
@@ -723,6 +745,7 @@ async function saveAccount(event) {
         });
         if (assignmentSaveError) throw assignmentSaveError;
 
+        saveStep = "l'enregistrement de l'accréditation (admin_set_rp_member_accreditation)";
         const { error: accreditationError } = await db.rpc("admin_set_rp_member_accreditation", {
             p_user_id: userId,
             p_accreditation: accreditation
@@ -748,10 +771,21 @@ async function saveAccount(event) {
 
         selectedAccount = null;
 
+        saveStep = "l'actualisation de la liste des comptes";
         await loadAccounts();
     } catch (error) {
-        console.error("[ZONE-431] Enregistrement impossible :", error);
-        showMessage(error.message || "Impossible d'enregistrer ce compte.", true);
+        console.error("[ZONE-431] Enregistrement impossible :", {
+            etape: saveStep,
+            erreur: error
+        });
+
+        const details = error?.message || String(error) || "Erreur inconnue.";
+        const message = `Échec pendant ${saveStep} : ${details}`;
+        if ($("accountModal")?.open) {
+            showModalMessage(message, true);
+        } else {
+            showMessage(message, true);
+        }
     } finally {
         saveButton.disabled = false;
         saveButton.textContent = "ENREGISTRER";
