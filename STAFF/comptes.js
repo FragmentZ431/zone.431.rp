@@ -746,6 +746,15 @@ async function saveAccount(event) {
 
         if (error) throw error;
 
+        // Enregistrer d'abord l'accréditation du profil.
+        // La fonction d'affectation reprend cette valeur pour le département principal.
+        saveStep = "l'enregistrement de l'accréditation (admin_set_rp_member_accreditation)";
+        const { error: accreditationError } = await db.rpc("admin_set_rp_member_accreditation", {
+            p_user_id: userId,
+            p_accreditation: accreditation
+        });
+        if (accreditationError) throw accreditationError;
+
         saveStep = "l'enregistrement des affectations principales et secondaires (admin_save_member_department_assignments)";
         const { error: assignmentSaveError } = await db.rpc("admin_save_member_department_assignments", {
             p_user_id: userId,
@@ -755,13 +764,6 @@ async function saveAccount(event) {
             p_secondary: secondaryAssignments
         });
         if (assignmentSaveError) throw assignmentSaveError;
-
-        saveStep = "l'enregistrement de l'accréditation (admin_set_rp_member_accreditation)";
-        const { error: accreditationError } = await db.rpc("admin_set_rp_member_accreditation", {
-            p_user_id: userId,
-            p_accreditation: accreditation
-        });
-        if (accreditationError) throw accreditationError;
 
         if (previousStatus !== "authorized" && status === "authorized") {
             await dispatchAccountNotification("account_authorized", userId);
