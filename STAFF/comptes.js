@@ -18,6 +18,11 @@ let selectedAccount = null;
 
 const ACCREDITATION_LEVELS = ["ACC 0", "ACC 1", "ACC 2", "ACC 3", "ACC 4", "ACC 5", "O5"];
 
+function normalizeAccreditation(value) {
+    const normalized = String(value ?? "").trim().toUpperCase();
+    return ACCREDITATION_LEVELS.includes(normalized) ? normalized : null;
+}
+
 const $ = id => document.getElementById(id);
 
 const STATUS_LABELS = {
@@ -462,7 +467,13 @@ function createSecondaryAssignment(data = {}) {
     const accreditationSelect = document.createElement("select");
     accreditationSelect.className = "secondary-accreditation";
     accreditationSelect.required = true;
-    fillSelect(accreditationSelect, ACCREDITATION_LEVELS.map(level => ({ code: level, name: "" })), "Sélectionner un niveau", data.accreditation || "ACC 0");
+    const savedAccreditation = normalizeAccreditation(data.accreditation) || "ACC 0";
+    fillSelect(
+        accreditationSelect,
+        ACCREDITATION_LEVELS.map(level => ({ code: level, name: "" })),
+        "Sélectionner un niveau",
+        savedAccreditation
+    );
     [...accreditationSelect.options].forEach(option => {
         option.textContent = option.value || "Sélectionner un niveau";
     });
@@ -665,15 +676,15 @@ async function saveAccount(event) {
 
         const userId = $("accountUserId").value;
         const rpName = $("accountRpName").value.trim();
-        const accreditation = $("accountAccreditation").value;
+        const accreditation = normalizeAccreditation($("accountAccreditation").value);
         const status = $("accountStatus").value;
         const previousStatus = selectedAccount.status;
         const previousDepartment = selectedAccount.department || selectedAccount.department_codes?.[0] || null;
         const previousAccreditation = selectedAccount.accreditation || "ACC 0";
         const previousGrade = selectedAccount.grade || "";
 
-        if (!ACCREDITATION_LEVELS.includes(accreditation)) {
-            throw new Error("Le niveau d’accréditation est obligatoire.");
+        if (!accreditation) {
+            throw new Error("Le niveau d’accréditation du département principal est invalide ou manquant.");
         }
 
         if (rpName.length > 100) {
@@ -688,11 +699,11 @@ async function saveAccount(event) {
         const secondaryAssignments = [...document.querySelectorAll(".secondary-assignment-row")].map(row => ({
             department_code: row.querySelector(".secondary-department").value,
             division_code: row.querySelector(".secondary-division").value || null,
-            accreditation: row.querySelector(".secondary-accreditation").value,
+            accreditation: normalizeAccreditation(row.querySelector(".secondary-accreditation").value) || "ACC 0",
             grade: row.querySelector(".secondary-grade").value.trim(),
             rp_name: row.querySelector(".secondary-rp-name").value.trim()
         }));
-        if (secondaryAssignments.some(item => !item.department_code || !item.accreditation || !ACCREDITATION_LEVELS.includes(item.accreditation) || !item.grade || !item.rp_name)) {
+        if (secondaryAssignments.some(item => !item.department_code || !normalizeAccreditation(item.accreditation) || !item.grade || !item.rp_name)) {
             throw new Error("Chaque département additionnel doit avoir un département, une accréditation, un nom RP et un grade valides.");
         }
         if (secondaryAssignments.some(item => item.rp_name.length > 100)) {
